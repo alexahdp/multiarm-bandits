@@ -14,14 +14,32 @@ const items = [
   { id: '5', name: 'Product E' }
 ]
 
-fastify.post('/recommend', async (request, reply) => {
-  const randomItem = items[Math.floor(Math.random() * items.length)]
-  
+let clickData = []
+
+fastify.get('/recommendations', async (request, reply) => {
+  // Return all items as recommendations for now
   return {
-    item_id: randomItem.id,
-    item_name: randomItem.name,
+    recommendations: items.map(item => ({
+      item_id: item.id,
+      item_name: item.name
+    })),
     timestamp: new Date().toISOString()
   }
+})
+
+fastify.post('/feedback', async (request, reply) => {
+  const { user_id, item_id, item_name } = request.body
+  
+  clickData.push({
+    user_id,
+    item_id,
+    item_name,
+    timestamp: new Date().toISOString()
+  })
+  
+  fastify.log.info(`User ${user_id} clicked on ${item_name} (${item_id})`)
+  
+  return { status: 'ok' }
 })
 
 fastify.get('/health', async (request, reply) => {

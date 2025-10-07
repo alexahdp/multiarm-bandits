@@ -10,8 +10,10 @@ import RecommendationsList from './components/RecommendationsList'
 interface Recommendation {
   item_id: string
   item_name: string
-  timestamp: string
+  timestamp?: string
 }
+
+const REQUESTS_COUNT = 50;
 
 export default function Home() {
   const [preferences, setPreferences] = useState({
@@ -21,7 +23,7 @@ export default function Home() {
     'Product D': 20,
     'Product E': 20
   })
-  const [frequency, setFrequency] = useState(1000)
+  const [frequency, setFrequency] = useState(100)
   const [isRunning, setIsRunning] = useState(false)
   const [recommendations, setRecommendations] = useState<Recommendation[]>([])
   const [requestCount, setRequestCount] = useState(0)
@@ -29,38 +31,70 @@ export default function Home() {
   const [leader, setLeader] = useState<string>('')
   const intervalRef = useRef<NodeJS.Timeout | null>(null)
 
-  const sendRequest = async () => {
+  const selectItemByPreference = (availableItems: Recommendation[]) => {
+    const totalPreference = Object.values(preferences).reduce((sum, pref) => sum + pref, 0)
+    const random = Math.random() * totalPreference
+    
+    let cumulative = 0
+    for (const item of availableItems) {
+      const itemPreference = preferences[item.item_name] || 0
+      cumulative += itemPreference
+      if (random <= cumulative) {
+        return item
+      }
+    }
+    
+    return availableItems[0] // fallback
+  }
+
+  const simulateUserInteraction = async () => {
     try {
-      const response = await fetch('http://localhost:3001/recommend', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          user_id: 'user_1',
-          context: {}
-        })
-      })
+      // Step 1: Get recommendations
+      const recommendationsResponse = await fetch('http://localhost:3001/recommendations')
       
-      if (response.ok) {
-        const recommendation = await response.json()
-        setRecommendations(prev => [recommendation, ...prev.slice(0, 9)])
+      if (recommendationsResponse.ok) {
+        const data = await recommendationsResponse.json()
+        const availableItems = data.recommendations
+        
+        // Step 2: User selects item based on preferences
+        const selectedItem = selectItemByPreference(availableItems)
+        
+        // Step 3: Send feedback about clicked item
+        await fetch('http://localhost:3001/feedback', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            user_id: 'user_1',
+            item_id: selectedItem.item_id,
+            item_name: selectedItem.item_name
+          })
+        })
+        
+        // Update UI
+        const clickedItem = {
+          ...selectedItem,
+          timestamp: new Date().toISOString()
+        }
+        
+        setRecommendations(prev => [clickedItem, ...prev.slice(0, 9)])
         
         setItemCounts(prev => ({
           ...prev,
-          [recommendation.item_name]: (prev[recommendation.item_name] || 0) + 1
+          [selectedItem.item_name]: (prev[selectedItem.item_name] || 0) + 1
         }))
         
         setRequestCount(prev => {
           const newCount = prev + 1
-          if (newCount >= 50) {
+          if (newCount >= REQUESTS_COUNT) {
             stopSimulation()
           }
           return newCount
         })
       }
     } catch (error) {
-      console.error('Request failed:', error)
+      console.error('Simulation failed:', error)
     }
   }
 
@@ -69,7 +103,7 @@ export default function Home() {
     setRequestCount(0)
     setItemCounts({})
     setLeader('')
-    intervalRef.current = setInterval(sendRequest, frequency)
+    intervalRef.current = setInterval(simulateUserInteraction, frequency)
   }
 
   const stopSimulation = () => {
@@ -79,9 +113,16 @@ export default function Home() {
       intervalRef.current = null
     }
     
-    if (requestCount >= 50) {
-      const maxCount = Math.max(...Object.values(itemCounts))
-      const leaderItem = Object.keys(itemCounts).find(item => itemCounts[item] === maxCount)
+    if (requestCount >= REQUESTS_COUNT) {
+      let leaderItem = null;
+      let maxCount = -1;
+      for (const item of Object.keys(itemCounts)) {
+        if (itemCounts[item] > maxCount) {
+          leaderItem = item;
+        }
+      }
+
+      console.log('Leader item:', leaderItem)
       setLeader(leaderItem || '')
     }
   }
