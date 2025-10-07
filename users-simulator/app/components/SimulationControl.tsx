@@ -23,7 +23,7 @@ export default function SimulationControl({ isRunning, requestCount, onStart, on
         {isRunning ? 'Stop Simulation' : 'Start Simulation'}
       </button>
       <div style={{ marginTop: '10px', fontSize: '14px' }}>
-        Requests sent: {requestCount}/50
+        Requests sent: {requestCount}/100
       </div>
     </div>
   )

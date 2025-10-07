@@ -13,7 +13,7 @@ interface Recommendation {
   timestamp?: string
 }
 
-const REQUESTS_COUNT = 50;
+const REQUESTS_COUNT = 100;
 
 export default function Home() {
   const [preferences, setPreferences] = useState({
@@ -31,59 +31,51 @@ export default function Home() {
   const [leader, setLeader] = useState<string>('')
   const intervalRef = useRef<NodeJS.Timeout | null>(null)
 
-  const selectItemByPreference = (availableItems: Recommendation[]) => {
+  const simulateUserClick = (item: Recommendation) => {
+    const itemPreference = preferences[item.item_name] || 0
     const totalPreference = Object.values(preferences).reduce((sum, pref) => sum + pref, 0)
-    const random = Math.random() * totalPreference
+    const clickProbability = itemPreference / totalPreference
     
-    let cumulative = 0
-    for (const item of availableItems) {
-      const itemPreference = preferences[item.item_name] || 0
-      cumulative += itemPreference
-      if (random <= cumulative) {
-        return item
-      }
-    }
-    
-    return availableItems[0] // fallback
+    return Math.random() < clickProbability ? 1 : 0
   }
 
   const simulateUserInteraction = async () => {
     try {
-      // Step 1: Get recommendations
-      const recommendationsResponse = await fetch('http://localhost:3001/recommendations')
+      // Step 1: Get single recommendation
+      const recommendationResponse = await fetch('http://localhost:3001/recommendations')
       
-      if (recommendationsResponse.ok) {
-        const data = await recommendationsResponse.json()
-        const availableItems = data.recommendations
+      if (recommendationResponse.ok) {
+        const recommendedItem = await recommendationResponse.json()
         
-        // Step 2: User selects item based on preferences
-        const selectedItem = selectItemByPreference(availableItems)
+        // Step 2: Simulate user decision (click or not click)
+        const reward = simulateUserClick(recommendedItem)
         
-        // Step 3: Send feedback about clicked item
+        // Step 3: Send feedback with reward (0 or 1)
         await fetch('http://localhost:3001/feedback', {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
           },
           body: JSON.stringify({
-            user_id: 'user_1',
-            item_id: selectedItem.item_id,
-            item_name: selectedItem.item_name
+            item_id: recommendedItem.item_id,
+            reward: reward
           })
         })
         
-        // Update UI
-        const clickedItem = {
-          ...selectedItem,
-          timestamp: new Date().toISOString()
+        // Update UI only if user clicked (reward = 1)
+        if (reward === 1) {
+          const clickedItem = {
+            ...recommendedItem,
+            timestamp: new Date().toISOString()
+          }
+          
+          setRecommendations(prev => [clickedItem, ...prev.slice(0, 9)])
+          
+          setItemCounts(prev => ({
+            ...prev,
+            [recommendedItem.item_name]: (prev[recommendedItem.item_name] || 0) + 1
+          }))
         }
-        
-        setRecommendations(prev => [clickedItem, ...prev.slice(0, 9)])
-        
-        setItemCounts(prev => ({
-          ...prev,
-          [selectedItem.item_name]: (prev[selectedItem.item_name] || 0) + 1
-        }))
         
         setRequestCount(prev => {
           const newCount = prev + 1
@@ -118,6 +110,7 @@ export default function Home() {
       let maxCount = -1;
       for (const item of Object.keys(itemCounts)) {
         if (itemCounts[item] > maxCount) {
+          maxCount = itemCounts[item]
           leaderItem = item;
         }
       }

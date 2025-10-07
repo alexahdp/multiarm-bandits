@@ -1,4 +1,4 @@
-import Fastify from 'fastify'
+import Fastify from 'fastify';
 
 const fastify = Fastify({ logger: true })
 
@@ -14,30 +14,54 @@ const items = [
   { id: '5', name: 'Product E' }
 ]
 
-let clickData = []
+
+let totalRequests = 0
+let itemStats = {
+  '1': { totalRecommendations: 0, totalRewards: 0, averageReward: 0 },
+  '2': { totalRecommendations: 0, totalRewards: 0, averageReward: 0 },
+  '3': { totalRecommendations: 0, totalRewards: 0, averageReward: 0 },
+  '4': { totalRecommendations: 0, totalRewards: 0, averageReward: 0 },
+  '5': { totalRecommendations: 0, totalRewards: 0, averageReward: 0 }
+}
+
+function predict(items, epsilon = 0.1) {
+  if (Math.random() < epsilon) {
+    return items[Math.floor(Math.random() * items.length)]
+  } else {
+    return items.reduce((best, item) => 
+      item.averageReward > best.averageReward ? item : best
+    )
+  }
+}
 
 fastify.get('/recommendations', async (request, reply) => {
-  // Return all items as recommendations for now
+  const itemsWithStats = items.map(item => ({
+    ...item,
+    ...itemStats[item.id]
+  }))
+  
+  const selectedItem = predict(itemsWithStats, totalRequests)
+  
+  itemStats[selectedItem.id].totalRecommendations++
+  totalRequests++
+  
   return {
-    recommendations: items.map(item => ({
-      item_id: item.id,
-      item_name: item.name
-    })),
-    timestamp: new Date().toISOString()
+    item_id: selectedItem.id,
+    item_name: selectedItem.name,
+    timestamp: new Date().toISOString(),
+    algorithm: 'ucb'
   }
 })
 
 fastify.post('/feedback', async (request, reply) => {
-  const { user_id, item_id, item_name } = request.body
+  const { item_id, reward } = request.body
   
-  clickData.push({
-    user_id,
-    item_id,
-    item_name,
-    timestamp: new Date().toISOString()
-  })
+  if (reward > 0) {
+    itemStats[item_id].totalRewards++
+  }
   
-  fastify.log.info(`User ${user_id} clicked on ${item_name} (${item_id})`)
+  const stats = itemStats[item_id]
+  stats.averageReward = stats.totalRewards / stats.totalRecommendations
   
   return { status: 'ok' }
 })
