@@ -1,6 +1,11 @@
 'use client'
 
 import { useState, useEffect, useRef } from 'react'
+import PreferencesControl from './components/PreferencesControl'
+import FrequencyControl from './components/FrequencyControl'
+import SimulationControl from './components/SimulationControl'
+import ItemCounts from './components/ItemCounts'
+import RecommendationsList from './components/RecommendationsList'
 
 interface Recommendation {
   item_id: string
@@ -19,6 +24,9 @@ export default function Home() {
   const [frequency, setFrequency] = useState(1000)
   const [isRunning, setIsRunning] = useState(false)
   const [recommendations, setRecommendations] = useState<Recommendation[]>([])
+  const [requestCount, setRequestCount] = useState(0)
+  const [itemCounts, setItemCounts] = useState<Record<string, number>>({})
+  const [leader, setLeader] = useState<string>('')
   const intervalRef = useRef<NodeJS.Timeout | null>(null)
 
   const sendRequest = async () => {
@@ -37,6 +45,19 @@ export default function Home() {
       if (response.ok) {
         const recommendation = await response.json()
         setRecommendations(prev => [recommendation, ...prev.slice(0, 9)])
+        
+        setItemCounts(prev => ({
+          ...prev,
+          [recommendation.item_name]: (prev[recommendation.item_name] || 0) + 1
+        }))
+        
+        setRequestCount(prev => {
+          const newCount = prev + 1
+          if (newCount >= 50) {
+            stopSimulation()
+          }
+          return newCount
+        })
       }
     } catch (error) {
       console.error('Request failed:', error)
@@ -45,6 +66,9 @@ export default function Home() {
 
   const startSimulation = () => {
     setIsRunning(true)
+    setRequestCount(0)
+    setItemCounts({})
+    setLeader('')
     intervalRef.current = setInterval(sendRequest, frequency)
   }
 
@@ -53,6 +77,12 @@ export default function Home() {
     if (intervalRef.current) {
       clearInterval(intervalRef.current)
       intervalRef.current = null
+    }
+    
+    if (requestCount >= 50) {
+      const maxCount = Math.max(...Object.values(itemCounts))
+      const leaderItem = Object.keys(itemCounts).find(item => itemCounts[item] === maxCount)
+      setLeader(leaderItem || '')
     }
   }
 
@@ -75,76 +105,31 @@ export default function Home() {
     <div style={{ padding: '20px', maxWidth: '800px', margin: '0 auto' }}>
       <h1>Users Simulator</h1>
       
-      <div style={{ marginBottom: '20px' }}>
-        <h2>User Preferences</h2>
-        {Object.entries(preferences).map(([item, value]) => (
-          <div key={item} style={{ marginBottom: '10px' }}>
-            <label style={{ display: 'block', marginBottom: '5px' }}>
-              {item}: {value}%
-            </label>
-            <input
-              type="range"
-              min="0"
-              max="100"
-              value={value}
-              onChange={(e) => handlePreferenceChange(item, parseInt(e.target.value))}
-              style={{ width: '100%' }}
-            />
-          </div>
-        ))}
-      </div>
+      <PreferencesControl 
+        preferences={preferences}
+        onPreferenceChange={handlePreferenceChange}
+      />
 
-      <div style={{ marginBottom: '20px' }}>
-        <h2>Request Frequency</h2>
-        <label style={{ display: 'block', marginBottom: '5px' }}>
-          Interval: {frequency}ms
-        </label>
-        <input
-          type="range"
-          min="100"
-          max="5000"
-          step="100"
-          value={frequency}
-          onChange={(e) => setFrequency(parseInt(e.target.value))}
-          style={{ width: '100%' }}
-        />
-      </div>
+      <FrequencyControl 
+        frequency={frequency}
+        onFrequencyChange={setFrequency}
+      />
 
-      <div style={{ marginBottom: '20px' }}>
-        <button
-          onClick={isRunning ? stopSimulation : startSimulation}
-          style={{
-            padding: '10px 20px',
-            fontSize: '16px',
-            backgroundColor: isRunning ? '#dc3545' : '#28a745',
-            color: 'white',
-            border: 'none',
-            borderRadius: '4px',
-            cursor: 'pointer'
-          }}
-        >
-          {isRunning ? 'Stop Simulation' : 'Start Simulation'}
-        </button>
-      </div>
+      <SimulationControl 
+        isRunning={isRunning}
+        requestCount={requestCount}
+        onStart={startSimulation}
+        onStop={stopSimulation}
+      />
 
-      <div>
-        <h2>Recent Recommendations</h2>
-        <div style={{ border: '1px solid #ccc', borderRadius: '4px', padding: '10px', minHeight: '200px' }}>
-          {recommendations.length === 0 ? (
-            <p>No recommendations yet. Start the simulation to see results.</p>
-          ) : (
-            recommendations.map((rec, index) => (
-              <div key={index} style={{ 
-                padding: '8px', 
-                borderBottom: index < recommendations.length - 1 ? '1px solid #eee' : 'none',
-                fontSize: '14px'
-              }}>
-                <strong>{rec.item_name}</strong> (ID: {rec.item_id}) - {new Date(rec.timestamp).toLocaleTimeString()}
-              </div>
-            ))
-          )}
-        </div>
-      </div>
+      <ItemCounts 
+        itemCounts={itemCounts}
+        leader={leader}
+      />
+
+      {/* <RecommendationsList 
+        recommendations={recommendations}
+      /> */}
     </div>
   )
 }
